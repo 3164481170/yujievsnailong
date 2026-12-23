@@ -57,6 +57,40 @@ for (const hero of ['yujie', 'naiwa'] as const) {
     })
   }
 }
+test('大脚踹左右脚尖对齐样帧，末帧最远仍为 591 px，命中后停冲', () => {
+  for (const face of [-1, 1]) {
+    for (const distance of [590, 592]) {
+      const g = duel(),
+        [a, b] = g.fighters
+      const start = face === 1 ? 280 : 1000
+      a.x = start
+      b.x = start + face * (distance + b.hurtbox.w / 2)
+      a.energy = 100
+      advance(g, 1, { attack: 'ultimate' })
+      advance(g, 26 + moves.ultimate.startup - 1)
+      for (let frame = 0; frame < moves.ultimate.active; frame++) {
+        assert.equal(b.hp, 100)
+        advance(g, 1)
+        const box = a.hitbox!
+        const toe = face === 1 ? box.x + box.w : box.x
+        assert.ok(Math.abs((toe - a.x) * face - 409 / 2) < 1e-6)
+        if (frame === moves.ultimate.active - 1)
+          assert.ok(Math.abs((toe - start) * face - 591) < 1e-6)
+      }
+      assert.equal(b.hp, distance === 590 ? 66 : 100)
+    }
+    const g = duel(),
+      [a, b] = g.fighters
+    b.x = a.x + face * 300
+    a.energy = 100
+    advance(g, 1, { attack: 'ultimate' })
+    advance(g, 26 + moves.ultimate.startup)
+    assert.equal(b.hp, 66)
+    const contact = a.x
+    advance(g, moves.ultimate.stop + moves.ultimate.active - 1)
+    assert.equal(a.x, contact)
+  }
+})
 test('standing and crouching guard reduce damage', () => {
   for (const down of [true, false]) {
     const g = duel()

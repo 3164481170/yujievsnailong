@@ -59,12 +59,14 @@ export const moves = {
     push: 23,
     stun: 46,
     gain: 0,
-    reach: 302,
+    reach: 409 * 0.5,
     dash: 65,
     stop: 14,
     rank: 4,
   },
 }
+// 大脚踹脚尖最远仍到起点前方 591 px。将腿长差额均摊到未命中的有效帧。
+const kickAdvance = (591 - moves.ultimate.dash - moves.ultimate.reach) / moves.ultimate.active
 export type Move = keyof typeof moves
 export type Pose =
   | Exclude<Move, 'ultimate'>
@@ -397,7 +399,7 @@ export class Match {
         (f.buffer !== 'ultimate' || f.energy === 100)
       if (!cancel && f.frame < m.startup + m.active + m.recovery) {
         if (f.frame >= m.startup - 3 && f.frame < m.startup) f.x += (f.face * m.dash) / 3
-        if (f.state === 'ultimate' && f.hitbox && !f.connected) f.x += f.face * 14
+        if (f.state === 'ultimate' && f.hitbox && !f.connected) f.x += f.face * kickAdvance
         f.x = clamp(f.x, 100, 1180)
         return
       }

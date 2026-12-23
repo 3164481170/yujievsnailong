@@ -365,7 +365,7 @@ function fighter(f: Fighter, portrait = false) {
     c.strokeStyle = gold
     c.lineWidth = 11
     c.beginPath()
-    c.ellipse(234, -175, 75, 142, -0.22, -1.45, 1.3)
+    c.ellipse(moves.ultimate.reach - 59, -204, 59, 103, -0.22, -1.45, 1.3)
     c.stroke()
   }
   puppet(c, f)
