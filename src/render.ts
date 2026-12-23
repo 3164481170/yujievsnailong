@@ -1,4 +1,5 @@
-import { stage, sprites, ui } from './assets'
+import { stage, ui } from './assets'
+import { puppet } from './puppet'
 import {
   Fighter,
   Match,
@@ -8,7 +9,7 @@ import {
   names,
   specials,
   type Hero,
-  type Pose,
+  laugh,
   type Box,
 } from './combat'
 const c = document.querySelector('canvas')!.getContext('2d')!
@@ -62,7 +63,12 @@ function brush(w: number, h: number, color: string) {
     c.fill()
   }
   for (let i = 0; i < 65; i++)
-    c.fillRect((seeded() - 0.5) * w * 1.19, (seeded() - 0.5) * h * 1.24, seeded() * 16, seeded() * 3)
+    c.fillRect(
+      (seeded() - 0.5) * w * 1.19,
+      (seeded() - 0.5) * h * 1.24,
+      seeded() * 16,
+      seeded() * 3,
+    )
 }
 function shadow(x: number, y: number, w: number) {
   c.save()
@@ -182,10 +188,15 @@ function portrait(hero: Hero, p: number) {
   const key = hero + p
   const cached = portraits.get(key)
   if (cached) return cached
-  const { img } = sprites[hero].idle
   const out = document.createElement('canvas')
-  out.width = img.width + 112
-  out.height = img.height + 112
+  out.width = 432
+  out.height = 490
+  const img = document.createElement('canvas')
+  img.width = out.width - 112
+  img.height = out.height - 112
+  const ctx = img.getContext('2d')!
+  ctx.translate(img.width / 2, img.height - 4)
+  puppet(ctx, new Fighter(hero, 0))
   const layer = out.getContext('2d')!
   layer.shadowColor = colors[p]
   layer.shadowBlur = 32
@@ -211,8 +222,8 @@ export function title(first: Hero, solo: boolean, t: number) {
     shadow(x, y, 213)
     c.save()
     c.translate(x, y)
-    const scale = hero === 'yujie' ? 1.01 : 1.16
-    c.scale((hero === 'yujie') === !p ? scale : -scale, scale * (1 + 0.008 * Math.sin(t * 3 + p)))
+    const scale = hero === 'yujie' ? 1.28 : 1.44
+    c.scale(p ? -scale : scale, scale * (1 + 0.008 * Math.sin(t * 3 + p)))
     c.drawImage(img, -img.width / 2, 56 - img.height)
     c.restore()
     nameplate(p, hero, p ? (solo ? 'CPU' : '2P') : '1P')
@@ -251,7 +262,9 @@ export function resetView() {
 export function animate(match: Match) {
   shake = Math.max(0, shake - 0.85)
   zoom +=
-    (1 + clamp((760 - Math.abs(match.fighters[0].x - match.fighters[1].x)) / 4200, 0, 0.135) - zoom) *
+    (1 +
+      clamp((760 - Math.abs(match.fighters[0].x - match.fighters[1].x)) / 4200, 0, 0.135) -
+      zoom) *
     0.07
   particles = particles.filter((a) => --a.life > 0)
   for (const a of particles) {
@@ -265,7 +278,7 @@ export function animate(match: Match) {
     if (e.cue !== 'guard' && e.cue !== 'impact' && e.cue !== 'dust') continue
     const dust = e.cue === 'dust',
       blue = e.cue === 'guard'
-    if (!dust) shake = blue ? 3 : moves[e.move!].stop * 1.15
+    if (!dust) shake = blue ? 3 : match.fighters[e.p].laughing ? 4 : moves[e.move!].stop * 1.15
     for (let i = 0; i < (dust ? 16 : 36); i++) {
       const angle = Math.random() * Math.PI * 2,
         speed = Math.random() * (dust ? 7 : 20) + 2
@@ -309,65 +322,53 @@ function box(b: Box, color: string) {
   c.strokeStyle = color
   c.strokeRect(b.x, b.y, b.w, b.h)
 }
-function fighter(f: Fighter, t: number, portrait = false) {
-  const superMove = f.state === 'ultimate',
-    frog = f.hero === 'naiwa',
-    m = f.move
-  const pose: Pose = f.state === 'ultimate' ? (frog ? 'heavy_punch' : 'heavy_kick') : f.state
-  const wind = m && f.frame < m.startup
-  const entry: Pose = wind ? (superMove && !frog ? 'win' : 'idle') : pose
-  const { img, anchor } = sprites[f.hero][entry]
+function rings(f: Fighter, debug: boolean) {
+  const w = f.wave
+  if (!w) return
+  c.save()
+  c.translate(w.x, w.y)
+  const color = w.index < 3 ? cyan : gold
+  const progress = w.radius / laugh.reach
+  c.shadowColor = color
+  c.shadowBlur = 12
+  for (let i = 0; i < 3; i++) {
+    const r = w.radius - i * 19
+    if (r <= 0) continue
+    c.beginPath()
+    c.arc(0, 0, r, 0, Math.PI * 2)
+    c.globalAlpha = (1 - progress * 0.48) / (1 + i)
+    c.strokeStyle = i === 0 && debug ? '#ff2849' : i === 1 ? 'white' : color
+    c.lineWidth = i === 0 ? 5 + w.index : 4
+    c.stroke()
+  }
+  c.globalAlpha = 1
+  c.rotate(-0.12)
+  label(
+    '哈',
+    f.face * (54 + progress * 31),
+    -145 - 58 * progress,
+    42 + 5 * w.index,
+    color,
+    7,
+    brushFont,
+  )
+  c.restore()
+}
+function fighter(f: Fighter, portrait = false) {
   c.save()
   c.translate(f.x, floor - f.y)
   c.scale(portrait ? 1 : f.face, 1)
-  if (f.state === 'idle') c.scale(1, 1 + Math.sin(t * 3 + f.x) * 0.011)
-  if (f.state === 'walk') {
-    c.scale(1, 1 + Math.sin(f.frame * 0.48) * 0.022)
-    c.rotate(0.03 * Math.sin(f.frame * 0.48))
+  if (f.state === 'hit' && f.frame <= 2) c.filter = 'brightness(1.8)'
+  if (f.state === 'ultimate' && f.hitbox) {
+    c.shadowColor = '#ff6615'
+    c.shadowBlur = 24
+    c.strokeStyle = gold
+    c.lineWidth = 11
+    c.beginPath()
+    c.ellipse(234, -175, 75, 142, -0.22, -1.45, 1.3)
+    c.stroke()
   }
-  if (f.state === 'block' && f.low) c.scale(1, 0.67)
-  if (f.state === 'hit') {
-    c.rotate(-0.14 * Math.max(0, 1 - f.frame / 13))
-    if (f.frame <= 3) c.filter = 'brightness(3.6) saturate(0)'
-  }
-  if (f.state === 'knockdown')
-    c.translate(0, -Math.abs(Math.sin(f.frame * 0.23)) * Math.max(0, 35 - f.frame * 1.3))
-  if (wind) {
-    c.rotate(-0.095)
-    c.scale(0.98, 0.94)
-  }
-  if (m && !wind) {
-    const stretch = clamp(1 - (f.frame - m.startup - m.active) / 10, 0, 1)
-    c.scale(
-      1 + stretch * (superMove ? (frog ? 0.35 : 0.84) : 0.14),
-      1 + stretch * (superMove ? 0.16 : 0),
-    )
-    if (superMove && stretch > 0) {
-      c.save()
-      c.globalCompositeOperation = 'lighter'
-      c.globalAlpha = stretch
-      if (frog) c.drawImage(ui, 632, 810, 438, 523, -251, -465, 516, 491)
-      c.strokeStyle = frog ? '#69ff32' : '#ff9e24'
-      c.lineWidth = 10
-      c.beginPath()
-      c.ellipse(110, -161, 74, 191, 0, -1.7, 1.7)
-      c.stroke()
-      c.restore()
-    }
-  }
-  if (frog) c.scale(-1, 1)
-  const scale = frog ? 0.79 : 0.76
-  c.scale(scale, scale)
-  if (superMove && f.hitbox) {
-    c.shadowColor = frog ? '#65ff12' : '#ff6313'
-    c.shadowBlur = 30
-    for (let i = 3; i > 0; i--) {
-      c.globalAlpha = 0.26 / i
-      c.drawImage(img, -anchor + (frog ? 1 : -1) * 55 * i, -img.height)
-    }
-    c.globalAlpha = 1
-  }
-  c.drawImage(img, -anchor, -img.height)
+  puppet(c, f)
   c.restore()
 }
 function hud(g: Match) {
@@ -426,9 +427,15 @@ function hud(g: Match) {
   rect(-47, -47, 94, 94, gold)
   rect(-44, -44, 88, 88, ink)
   c.restore()
-  label(String(Math.ceil(g.time / 60)).padStart(2, '0'), 640, 70, 57, g.time <= 600 ? pink : 'white')
+  label(
+    String(Math.ceil(g.time / 60)).padStart(2, '0'),
+    640,
+    70,
+    57,
+    g.time <= 600 ? pink : 'white',
+  )
 }
-export function draw(g: Match, t: number, debug: boolean) {
+export function draw(g: Match, debug: boolean) {
   const [a, b] = g.fighters
   c.save()
   const margin = 640 * (zoom - 1)
@@ -439,8 +446,9 @@ export function draw(g: Match, t: number, debug: boolean) {
   c.drawImage(stage, -10, -7, 1300, 734)
   rect(-10, -7, 1300, 734, '#08011c22')
   for (const f of g.fighters) shadow(f.x, floor, 144 - f.y * 0.21)
-  for (const f of g.fighters) if (!f.move) fighter(f, t)
-  for (const f of g.fighters) if (f.move) fighter(f, t)
+  for (const f of g.fighters) rings(f, debug)
+  for (const f of g.fighters) if (!f.move) fighter(f)
+  for (const f of g.fighters) if (f.move) fighter(f)
   fx()
   if (debug)
     for (const f of g.fighters) {
@@ -459,10 +467,10 @@ export function draw(g: Match, t: number, debug: boolean) {
     c.rotate(-0.08)
     rand = 5
     brush(1220, 210, f.hero === 'naiwa' ? '#48c814' : pink)
-    c.translate(-270, 470)
-    c.scale(2, 2)
+    c.translate(-306, 365)
+    c.scale(1.85, 1.85)
     c.translate(-f.x, -floor)
-    fighter(f, t, true)
+    fighter(f, true)
     c.restore()
     label(specials[f.hero], 853, 355, 137, gold, 15, brushFont)
   }

@@ -97,6 +97,8 @@ function resume() {
     dialog()
     return
   }
+  const laughing = game?.fighters.find((f) => f.wave)
+  if (laughing) sound.resumeLaugh(laughing.frame)
   el('overlay').hidden = true
 }
 function togglePause() {
@@ -123,7 +125,9 @@ el('sound').onclick = () => {
     .setAttribute('href', sound.muted ? '#mute' : '#volume')
 }
 el('full').onclick = () =>
-  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen()
 window.addEventListener('blur', () => {
   clear()
   if (game && el('overlay').hidden) dialog()
@@ -172,7 +176,7 @@ function loop(now: number) {
       if (game.phase === 'result') dialog()
     }
   }
-  if (game) draw(game, clock, debug)
+  if (game) draw(game, debug)
   else title(first, solo, clock)
   requestAnimationFrame(loop)
 }

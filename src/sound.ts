@@ -1,8 +1,9 @@
 import { asset } from './path'
-import { moves, type Effect, type Hero } from './combat'
+import { laugh, moves, type Effect, type Hero } from './combat'
 
-const words = Array.from({ length: 12 }, (_, i) => 'naiwa-jp-' + String(i + 1).padStart(2, '0'))
-const clips = ['yujie-daipai-sfx', 'naiwa-laugh-sfx', 'naiwa-voice-sfx', ...words]
+// 只轮换独立短音，不从长句中截取半句话。
+const words = [2, 3, 4, 6, 8, 10].map((i) => 'naiwa-jp-' + String(i).padStart(2, '0'))
+const clips = ['yujie-daipai-sfx', 'naiwa-laugh-sfx', ...words]
 export class Mixer {
   ctx?: AudioContext
   master?: GainNode
@@ -37,7 +38,11 @@ export class Mixer {
     this.stop('yujie')
     this.stop('naiwa')
   }
-  say(hero: Hero, id: string, limit = 4) {
+  resumeLaugh(frame: number) {
+    const elapsed = (frame - laugh.startup) / 60
+    this.say('naiwa', 'naiwa-laugh-sfx', laugh.active / 60 - elapsed, elapsed)
+  }
+  say(hero: Hero, id: string, limit = 4, offset = 0) {
     const b = this.samples.get(id)
     if (!b || !this.ctx) return
     this.stop(hero)
@@ -45,9 +50,9 @@ export class Mixer {
     src.buffer = b
     const amp = this.ctx.createGain(),
       now = this.ctx.currentTime
-    const offset = id.endsWith('11') ? 0.44 : 0
     const duration = Math.min(b.duration - offset, limit)
-    amp.gain.setValueAtTime(0.94, now + duration - 0.04)
+    if (duration <= 0) return
+    amp.gain.setValueAtTime(0.94, now + Math.max(0, duration - 0.04))
     amp.gain.linearRampToValueAtTime(0, now + duration)
     src.connect(amp).connect(this.master!)
     src.start(now, offset, duration)
@@ -91,6 +96,7 @@ export class Mixer {
       case 'attack':
         this.burst(500, 2700, 0.21, 0.42, true)
         if (h === 'yujie') this.say(h, 'yujie-daipai-sfx')
+        else if (e.move === 'ultimate') this.stop(h)
         else this.say(h, words[this.index++ % words.length], 0.7)
         break
       case 'interrupt':
@@ -108,8 +114,8 @@ export class Mixer {
         this.burst(150, 23, 1.1, 1)
         this.burst(3000, 40, 1.3, 1, true)
         break
-      case 'win':
-        if (h === 'naiwa') this.say(h, Math.random() < 0.5 ? 'naiwa-laugh-sfx' : 'naiwa-voice-sfx')
+      case 'laugh':
+        this.resumeLaugh(laugh.startup)
         break
       case 'super':
         this.burst(60, 940, 0.55, 0.6)

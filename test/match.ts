@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match, moves, neutral, type Move, type Input, type Hero } from '../src/combat.ts'
+import {
+  Match,
+  moves,
+  neutral,
+  laugh,
+  wavePeriod,
+  type Move,
+  type Input,
+  type Hero,
+} from '../src/combat.ts'
 
 function duel(hero: Hero = 'yujie') {
   const g = new Match(hero, false)
@@ -18,6 +27,7 @@ function advance(g: Match, n: number, p1: Partial<Input> = {}, p2: Partial<Input
 }
 for (const hero of ['yujie', 'naiwa'] as const) {
   for (const attack of Object.keys(moves) as Move[]) {
+    if (hero === 'naiwa' && attack === 'ultimate') continue
     test(hero + ' ' + attack + ' frame data, hitstop, single contact', () => {
       const g = duel(hero),
         [a, b] = g.fighters,
@@ -113,8 +123,114 @@ test('AI uses a charged ultimate in range', () => {
   advance(g, 1)
   assert.equal(g.fighters[1].state, 'ultimate')
   assert.equal(g.caster, 1)
-  advance(g, 38)
-  assert.equal(g.fighters[0].hp, 66)
+  advance(g, 26 + laugh.startup + 4)
+  assert.equal(g.fighters[0].hp, 97)
+  assert.equal(g.fighters[1].x, 665)
+  assert.ok(g.fighters[0].vx < 0)
+})
+function startLaugh(g: Match) {
+  const [a] = g.fighters
+  a.energy = 100
+  advance(g, 1, { attack: 'ultimate' })
+  assert.equal(a.energy, 0)
+  assert.equal(g.flash, 26)
+  advance(g, 26 + laugh.startup - 1)
+  assert.equal(a.wave, undefined)
+  advance(g, 1)
+  assert.ok(g.events.some((e) => e.cue === 'laugh'))
+}
+test('捧腹大笑原地发出六圈，触及才命中，逐圈增伤并震退，收招停声', () => {
+  const g = duel('naiwa'),
+    [a, b] = g.fighters
+  startLaugh(g)
+  const hits = []
+  for (let frame = 0; frame < laugh.active; frame++) {
+    assert.equal(a.x, 500)
+    assert.equal(a.y, 0)
+    assert.equal(a.hitbox, undefined)
+    assert.equal(a.wave?.index, Math.floor(frame / wavePeriod))
+    if (frame < 4) assert.equal(b.hp, 100)
+    const hp = b.hp
+    advance(g, 1, { dir: 1, up: true })
+    if (hp !== b.hp) {
+      hits.push(hp - b.hp)
+      assert.ok(b.vx > 0)
+      assert.equal(b.state, 'hit')
+    }
+  }
+  assert.deepEqual(hits, [3, 4, 5, 6, 7, 8])
+  assert.ok(g.events.some((e) => e.cue === 'interrupt' && e.p === 0))
+  assert.equal(a.wave, undefined)
+  advance(g, laugh.recovery)
+  assert.equal(a.state, 'idle')
+})
+test('圈外不受伤，晚进入范围按当前波次结算，蹲防每圈只掉一点', () => {
+  const g = duel('naiwa'),
+    [, b] = g.fighters
+  b.x = 970
+  startLaugh(g)
+  advance(g, wavePeriod * 3)
+  assert.equal(b.hp, 100)
+  b.x = 680
+  advance(g, wavePeriod)
+  assert.equal(b.hp, 94)
+  advance(g, wavePeriod * 2, {}, { dir: 1, down: true })
+  assert.equal(b.hp, 92)
+})
+test('挤压不移动施法者，首波硬直结束后可反击，打断音波和笑声', () => {
+  const g = duel('naiwa'),
+    [a, b] = g.fighters
+  b.x = 638
+  startLaugh(g)
+  advance(g, 3, {}, { dir: -1 })
+  assert.equal(a.x, 500)
+  assert.equal(b.hp, 97)
+  advance(g, laugh.stun, {}, { attack: 'light_punch' })
+  advance(g, moves.light_punch.startup)
+  assert.equal(a.state, 'hit')
+  assert.ok(g.events.some((e) => e.cue === 'interrupt' && e.p === 0))
+  advance(g, 140)
+  assert.equal(b.hp, 97)
+})
+test('大笑击倒和超时均立即收波、双方停声', () => {
+  for (const ko of [true, false]) {
+    const g = duel('naiwa'),
+      [a, b] = g.fighters
+    startLaugh(g)
+    if (ko) b.hp = 3
+    else g.time = 4
+    advance(g, 4)
+    assert.equal(g.phase, 'end')
+    assert.equal(a.wave, undefined)
+    for (const p of [0, 1]) assert.ok(g.events.some((e) => e.cue === 'interrupt' && e.p === p))
+    assert.equal(b.state, 'knockdown')
+  }
+})
+test('起手被抢攻不会发出笑声，也不会返还能量', () => {
+  const g = duel('naiwa'),
+    [a, b] = g.fighters
+  a.energy = 100
+  advance(g, 1, { attack: 'ultimate' }, { attack: 'light_punch' })
+  advance(g, 26 + moves.light_punch.startup)
+  assert.equal(a.state, 'hit')
+  assert.ok(a.energy < 10)
+  for (let j = 0; j < 160; j++) {
+    advance(g, 1)
+    assert.ok(!g.events.some((e) => e.cue === 'laugh'))
+  }
+  assert.equal(b.hp, 100)
+})
+test('同时命中时即使奶蛙先受击，本帧已有的音波仍按本圈伤害结算', () => {
+  const g = duel(),
+    [a, b] = g.fighters
+  b.change('ultimate')
+  b.frame = laugh.startup + 2 * wavePeriod + 3
+  a.change('light_punch')
+  a.frame = moves.light_punch.startup - 1
+  advance(g, 1)
+  assert.deepEqual([a.hp, b.hp], [95, 95])
+  assert.equal(b.wave, undefined)
+  assert.equal(a.state, 'hit')
 })
 test('simultaneous strikes trade without side advantage', () => {
   const g = duel()

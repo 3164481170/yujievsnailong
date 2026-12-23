@@ -78,7 +78,28 @@ export type Pose =
   | 'win'
 export type Hero = 'yujie' | 'naiwa'
 export const names = { yujie: '雨姐', naiwa: '奶蛙' }
-export const specials = { yujie: '大脚踹', naiwa: '绿光冲撞' }
+export const specials = { yujie: '大脚踹', naiwa: '捧腹大笑' }
+export const wavePeriod = 18
+export const laugh = {
+  ...moves.ultimate,
+  dash: 0,
+  active: 6 * wavePeriod,
+  recovery: 24,
+  reach: 396,
+  damage: 3,
+  push: 3.5,
+  stun: 6,
+  stop: 0,
+}
+export type Wave = { x: number; y: number; radius: number; index: number }
+// 扫过上一帧到本帧之间的圆环，波前到达受击框才算命中。
+function crosses(wave: Wave, b: Box) {
+  const dx = Math.abs(wave.x - b.x - b.w / 2)
+  const dy = Math.abs(wave.y - b.y - b.h / 2)
+  const near = Math.hypot(Math.max(0, dx - b.w / 2), Math.max(0, dy - b.h / 2))
+  const far = Math.hypot(dx + b.w / 2, dy + b.h / 2)
+  return near <= wave.radius && far >= wave.radius - laugh.reach / wavePeriod
+}
 export type Input = { dir: number; up: boolean; down: boolean; attack?: Move }
 export const neutral = (): Input => ({ dir: 0, up: false, down: false })
 export type Box = { x: number; y: number; w: number; h: number }
@@ -118,7 +139,21 @@ export class Fighter {
     }
   }
   get move() {
+    if (this.laughing) return laugh
     return this.state in moves ? moves[this.state as Move] : undefined
+  }
+  get laughing() {
+    return this.hero === 'naiwa' && this.state === 'ultimate'
+  }
+  get wave(): Wave | undefined {
+    const age = this.frame - laugh.startup
+    if (!this.laughing || age < 0 || age >= laugh.active) return
+    return {
+      x: this.x,
+      y: floor - 190,
+      index: Math.floor(age / wavePeriod),
+      radius: (((age % wavePeriod) + 1) * laugh.reach) / wavePeriod,
+    }
   }
   get pushbox(): Box {
     return { x: this.x - 69, y: floor - this.y - 210, w: 138, h: 210 }
@@ -129,7 +164,7 @@ export class Fighter {
   }
   get hitbox(): Box | undefined {
     const m = this.move
-    if (!m || this.frame < m.startup || this.frame >= m.startup + m.active) return
+    if (this.laughing || !m || this.frame < m.startup || this.frame >= m.startup + m.active) return
     const big = m.rank === 4
     return {
       x: this.x + (this.face < 0 ? -m.reach : 0),
@@ -139,7 +174,7 @@ export class Fighter {
     }
   }
 }
-type Cue = 'attack' | 'impact' | 'guard' | 'dust' | 'ko' | 'win' | 'interrupt' | 'super' | 'fight'
+type Cue = 'attack' | 'impact' | 'guard' | 'dust' | 'ko' | 'laugh' | 'interrupt' | 'super' | 'fight'
 export type Effect = { cue: Cue; p: number; x: number; y: number; move?: Move }
 function overlaps(a: Box, b: Box) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
@@ -167,7 +202,8 @@ class CPU {
       this.delay = 7 + Math.floor(Math.random() * 11)
       const r = Math.random()
       this.dir = 0
-      if (me.energy >= 100 && d < 545) i.attack = 'ultimate'
+      if (me.energy >= 100 && d < (me.hero === 'naiwa' ? laugh.reach - 45 : 545))
+        i.attack = 'ultimate'
       else if (rival.move && d < 290 && r < 0.46) this.guard = 15
       else if (d > 257) {
         this.dir = me.face
@@ -248,7 +284,6 @@ export class Match {
         }
       })
       this.separate(138 + Math.min(116, this.ticks * 7))
-      if (this.ticks === 44 && this.winner >= 0) this.emit('win', this.winner)
       if (this.ticks >= 165) {
         if (this.wins.includes(2)) {
           this.phase = 'result'
@@ -269,18 +304,18 @@ export class Match {
     // Record both contacts before applying damage so equal-frame attacks can trade.
     const contacts = this.fighters.map((f, p) => {
       const target = this.fighters[1 - p],
-        box = f.hitbox
+        box = f.hitbox,
+        wave = f.wave
       if (
-        box &&
         !f.connected &&
         target.invincible <= 0 &&
         target.state !== 'knockdown' &&
-        overlaps(box, target.hurtbox)
+        (wave ? crosses(wave, target.hurtbox) : box && overlaps(box, target.hurtbox))
       )
-        return f.state as Move
+        return { move: f.state as Move, wave }
     })
-    contacts.forEach((move, p) => {
-      if (move) this.strike(p, move)
+    contacts.forEach((contact, p) => {
+      if (contact) this.strike(p, contact.move, contact.wave)
     })
     const [a, b] = this.fighters
     if (!this.time || !a.hp || !b.hp) {
@@ -292,10 +327,10 @@ export class Match {
       this.fighters.forEach((f, p) => {
         // Hold the finishing attack through hitstop before switching to the win pose.
         if (this.winner !== p) f.change(this.winner < 0 && f.hp ? 'idle' : 'knockdown')
-        else if (!f.move) f.change('win')
+        else if (!f.move || f.laughing) f.change('win')
         f.low = false
         f.hitTimer = 0
-        if (this.winner !== p) this.emit('interrupt', p)
+        this.emit('interrupt', p)
       })
       if (!a.hp || !b.hp) this.emit('ko', 0)
     }
@@ -319,8 +354,15 @@ export class Match {
       const margin = width > 138 ? 100 + Math.min(97, this.ticks * 6) : 100
       const mid = clamp((a.x + b.x) / 2, margin + width / 2, 1280 - margin - width / 2)
       const sign = a.x === b.x ? a.face : Math.sign(b.x - a.x)
-      a.x = mid - (width / 2) * sign
-      b.x = mid + (width / 2) * sign
+      if (a.laughing || b.laughing) {
+        const [fixed, other] = a.laughing ? [a, b] : [b, a]
+        const gap = (a.laughing ? sign : -sign) * width
+        const next = fixed.x + gap
+        other.x = next < margin || next > 1280 - margin ? fixed.x - gap : next
+      } else {
+        a.x = mid - (width / 2) * sign
+        b.x = mid + (width / 2) * sign
+      }
     }
     if (a.x !== b.x) {
       a.face = Math.sign(b.x - a.x)
@@ -341,6 +383,12 @@ export class Match {
     }
     const m = f.move
     if (m) {
+      if (f.laughing) {
+        const age = f.frame - laugh.startup
+        if (age === 0) this.emit('laugh', p, 'ultimate')
+        if (age >= 0 && age < laugh.active && age % wavePeriod === 0) f.connected = false
+        if (age === laugh.active) this.emit('interrupt', p)
+      }
       const cancel =
         f.connected &&
         f.buffer &&
@@ -349,8 +397,7 @@ export class Match {
         (f.buffer !== 'ultimate' || f.energy === 100)
       if (!cancel && f.frame < m.startup + m.active + m.recovery) {
         if (f.frame >= m.startup - 3 && f.frame < m.startup) f.x += (f.face * m.dash) / 3
-        if (f.state === 'ultimate' && f.hitbox && !f.connected)
-          f.x += f.face * (f.hero === 'naiwa' ? 24 : 14)
+        if (f.state === 'ultimate' && f.hitbox && !f.connected) f.x += f.face * 14
         f.x = clamp(f.x, 100, 1180)
         return
       }
@@ -368,6 +415,7 @@ export class Match {
       f.buffer = undefined
       f.connected = false
       if (attack === 'ultimate') {
+        if (f.laughing) f.vx = 0
         f.energy = 0
         this.flash = 26
         this.caster = p
@@ -381,35 +429,50 @@ export class Match {
     } else {
       f.low = i.down
       f.guarding = i.dir === -f.face
-      const threatened = this.fighters[1 - p].move && Math.abs(f.x - this.fighters[1 - p].x) < 370
+      const rival = this.fighters[1 - p]
+      const threatened =
+        rival.move && Math.abs(f.x - rival.x) < (rival.laughing ? laugh.reach + 64 : 370)
       f.change(
-        f.guarding && (threatened || i.down) ? 'block' : i.down ? 'crouch' : i.dir ? 'walk' : 'idle',
+        f.guarding && (threatened || i.down)
+          ? 'block'
+          : i.down
+            ? 'crouch'
+            : i.dir
+              ? 'walk'
+              : 'idle',
       )
       if (f.state === 'walk') f.x = clamp(f.x + i.dir * (f.guarding ? 4.1 : 6.2), 100, 1180)
     }
   }
-  strike(p: number, move: Move) {
+  strike(p: number, move: Move, wave?: Wave) {
     const f = this.fighters[p],
       t = this.fighters[1 - p],
-      m = moves[move],
+      m = wave ? { ...laugh, damage: laugh.damage + wave.index } : moves[move],
+      knockdown = move === 'ultimate' && !wave,
       guard = t.guarding
     f.connected = true
     t.hp = Math.max(0, t.hp - (guard ? Math.ceil(m.damage * 0.12) : m.damage))
     t.vx = f.face * m.push * (guard ? 0.5 : 1)
     t.stun = guard ? Math.ceil(m.stun * 0.57) : m.stun
-    t.change(guard ? 'block' : move === 'ultimate' ? 'knockdown' : 'hit')
+    t.change(guard ? 'block' : knockdown ? 'knockdown' : 'hit')
     t.frame = 0
     if (!guard) {
       t.low = false
       t.buffer = undefined
       f.displayHits = ++t.combo
       f.hitTimer = 48
-      if (move === 'ultimate') t.vy = 10
+      if (knockdown) t.vy = 10
       this.emit('interrupt', 1 - p)
     }
     f.energy = Math.min(100, f.energy + (guard ? Math.ceil(m.gain * 0.55) : m.gain))
     t.energy = Math.min(100, t.energy + (guard ? 5 : Math.ceil(m.damage * 0.84)))
-    this.freeze = Math.max(this.freeze, guard ? 3 : m.stop)
-    this.emit(guard ? 'guard' : 'impact', p, move, t.x - f.face * 51, floor - t.y - (t.low ? 137 : 206))
+    this.freeze = Math.max(this.freeze, guard && !wave ? 3 : m.stop)
+    this.emit(
+      guard ? 'guard' : 'impact',
+      p,
+      move,
+      t.x - f.face * 51,
+      floor - t.y - (t.low ? 137 : 206),
+    )
   }
 }
