@@ -97,7 +97,7 @@ function resume() {
     dialog()
     return
   }
-  const laughing = game?.fighters.find((f) => f.wave)
+  const laughing = game?.fighters.find((f) => f.laughing)
   if (laughing) sound.resumeLaugh(laughing.frame)
   el('overlay').hidden = true
 }

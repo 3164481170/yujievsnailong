@@ -86,7 +86,9 @@ export const laugh = {
   ...moves.ultimate,
   dash: 0,
   active: 6 * wavePeriod,
-  recovery: 24,
+  // naiwa-laugh-sfx.wav 长 3.531 秒（约 212 帧）。笑声在起手第 12 帧开始，
+  // 收招设为 104 帧，使 12 + 108 + 104 = 224 帧覆盖整段大笑后再结束。
+  recovery: 104,
   reach: 396,
   damage: 3,
   push: 3.5,
@@ -389,7 +391,6 @@ export class Match {
         const age = f.frame - laugh.startup
         if (age === 0) this.emit('laugh', p, 'ultimate')
         if (age >= 0 && age < laugh.active && age % wavePeriod === 0) f.connected = false
-        if (age === laugh.active) this.emit('interrupt', p)
       }
       const cancel =
         f.connected &&
@@ -403,6 +404,8 @@ export class Match {
         f.x = clamp(f.x, 100, 1180)
         return
       }
+      // 大笑声覆盖整段收招，收招结束才停声。
+      if (f.laughing) this.emit('interrupt', p)
       f.change('idle')
     }
     f.guarding = f.low = false

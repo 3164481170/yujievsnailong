@@ -74,14 +74,15 @@ test('大脚踹两段有效图和大笑六轮逐帧对齐，打断立即切换',
     yujie.frame = frame
     assert.equal(frameFile(yujie), `fighters-v2/yujie/big_kick_0${index}.png`)
   }
-  for (let frame = 0; frame < 144; frame++) {
+  const total = laugh.startup + laugh.active + laugh.recovery
+  for (let frame = 0; frame < total; frame++) {
     naiwa.frame = frame
     const name =
       frame < 12
         ? `start_0${1 + Math.floor(frame / 6)}`
         : frame < 120
           ? `loop_0${1 + Math.floor(((frame - 12) % 18) / 3)}`
-          : `end_0${frame < 132 ? 1 : 2}`
+          : `end_0${frame < 120 + laugh.recovery / 2 ? 1 : 2}`
     assert.equal(frameFile(naiwa), `fighters-v2/naiwa/laugh_${name}.png`)
   }
   naiwa.frame = 45
@@ -265,10 +266,33 @@ test('捧腹大笑原地发出六圈，触及才命中，逐圈增伤并震退�
     }
   }
   assert.deepEqual(hits, [3, 4, 5, 6, 7, 8])
-  assert.ok(g.events.some((e) => e.cue === 'interrupt' && e.p === 0))
   assert.equal(a.wave, undefined)
-  advance(g, laugh.recovery)
+  assert.ok(!g.events.some((e) => e.cue === 'interrupt' && e.p === 0))
+  advance(g, laugh.recovery - 1)
+  assert.equal(a.state, 'ultimate')
+  assert.ok(!g.events.some((e) => e.cue === 'interrupt' && e.p === 0))
+  advance(g, 1)
+  assert.ok(g.events.some((e) => e.cue === 'interrupt' && e.p === 0))
   assert.equal(a.state, 'idle')
+})
+test('大招时长覆盖完整大笑音频，收招后才停声', () => {
+  const wav = readFileSync(new URL('../public/assets/audio/naiwa/naiwa-laugh-sfx.wav', import.meta.url))
+  const rate = wav.readUInt32LE(24)
+  const blockAlign = wav.readUInt16LE(32)
+  let offset = 12,
+    dataSize = 0
+  while (offset + 8 <= wav.length) {
+    const id = wav.toString('ascii', offset, offset + 4),
+      size = wav.readUInt32LE(offset + 4)
+    if (id === 'data') {
+      dataSize = size
+      break
+    }
+    offset += 8 + size + (size % 2)
+  }
+  const soundFrames = Math.ceil((dataSize / blockAlign / rate) * 60)
+  assert.equal(laugh.recovery, soundFrames - laugh.active)
+  assert.equal(laugh.startup + laugh.active + laugh.recovery, laugh.startup + soundFrames)
 })
 test('圈外不受伤，晚进入范围按当前波次结算，蹲防每圈只掉一点', () => {
   const g = duel('naiwa'),
