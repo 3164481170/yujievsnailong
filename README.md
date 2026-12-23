@@ -1,4 +1,4 @@
-# 雨姐大战奶蛙
+# 雨姐大战奶蛙（yujievsnailong）
 
 横版格斗 MVP。Vite、TypeScript 和 1280 × 720 Canvas，纯前端。建议使用 Node 22.13+ 和最新版桌面 Chrome 或 Edge。
 
