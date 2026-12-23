@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>雨姐大战奶蛙 · Arcade Clash</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ctext y=%2228%22 font-size=%2228%22%3E🕹%3C/text%3E%3C/svg%3E"
+    />
+    <meta name="theme-color" content="#0c0a14" />
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="volume" viewBox="0 0 24 24">
+        <path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16" />
+      </symbol>
+      <symbol id="mute" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" /></symbol>
+      <symbol id="person" viewBox="0 0 24 24">
+        <circle cx="12" cy="6.8" r="4.6" />
+        <path d="M3 21v-2a9 6 0 0 1 18 0v2Z" />
+      </symbol>
+      <symbol id="people" viewBox="0 0 28 24">
+        <circle cx="9" cy="7.4" r="4.4" />
+        <path
+          d="M.5 21v-2a8.5 6 0 0 1 17 0v2ZM16 4a4.5 4.5 0 1 1 0 7q3-3 0-7m1 9q10 0 10 6v2h-7q.8-5-3-8"
+        />
+      </symbol>
+      <symbol id="swap" viewBox="0 0 24 24"><path d="M3 7h18l-5-5m5 15H3l5 5" /></symbol>
+      <symbol id="keyboard" viewBox="0 0 24 24">
+        <rect x="1" y="5" width="22" height="14" rx="2" />
+        <path
+          d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15.5h8"
+        />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8.4 8.4 0 1 1 1 7M3 4v7h7" /></symbol>
+    </svg>
+    <main>
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 45 36" aria-hidden="true">
+            <path fill="#ffdb28" d="M9 2h10v3h3v9h-3v3H9v-3H6V5h3Z" />
+            <path fill="#fff" d="M10 5h6v3h-3v3h-3zM12 18h5v5h-5zM6 23h33v3h4v8H2v-8h4z" />
+            <path fill="#ff3565" d="M25 18h6v4h-6zm9 0h6v4h-6z" />
+            <path fill="#181422" d="M7 27h13v3H7z" />
+          </svg>
+          <span>ARCADE <b>CLASH</b></span>
+        </div>
+        <div class="tools">
+          <button id="sound">
+            <svg><use href="#volume" /></svg><span>音效开</span>
+          </button>
+          <button id="full">
+            <svg><use href="#expand" /></svg><span>全屏</span>
+          </button>
+        </div>
+      </header>
+      <section id="screen">
+        <canvas width="1280" height="720" aria-label="雨姐大战奶蛙"></canvas>
+        <div id="loading">载入擂台…</div>
+        <div id="menu" hidden>
+          <button class="mode selected" id="single">
+            <svg><use href="#person" /></svg>单人对战<span>VS CPU</span>
+          </button>
+          <button class="mode" id="double">
+            <svg><use href="#people" /></svg>双人对战<span>1P VS 2P</span>
+          </button>
+          <button id="switch">
+            <svg><use href="#swap" /></svg>交换角色
+          </button>
+        </div>
+        <div id="overlay" hidden>
+          <div class="panel">
+            <h2></h2>
+            <div id="controls" hidden>
+              <table>
+                <thead>
+                  <tr>
+                    <th>动作</th>
+                    <th>1P</th>
+                    <th>2P</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>移动 / 跳 / 蹲</td>
+                    <td>A D / W / S</td>
+                    <td>← → / ↑ / ↓</td>
+                  </tr>
+                  <tr>
+                    <td>轻拳 / 重拳</td>
+                    <td>J / K</td>
+                    <td>N M　或　小键盘 1 2</td>
+                  </tr>
+                  <tr>
+                    <td>轻脚 / 重脚</td>
+                    <td>U / I</td>
+                    <td>, .　或　小键盘 4 5</td>
+                  </tr>
+                  <tr>
+                    <td>满能量必杀</td>
+                    <td>L</td>
+                    <td>/　或　小键盘 3</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p>按住后退格挡，同时按下可蹲防。命中后可接更重的招式。</p>
+              <p>雨姐 · 大脚踹　/　奶蛙 · 绿光冲撞</p>
+              <p>F1 判定框　·　Esc 暂停　·　三局两胜</p>
+            </div>
+            <div class="actions">
+              <button id="resume">继续对战</button><button id="restart">重新开始</button
+              ><button id="home">主菜单</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <footer>
+        <div id="menuHints">
+          <span><kbd>↑</kbd><kbd>↓</kbd> 选择模式</span><span><kbd>Enter</kbd> 确认</span
+          ><span><kbd>Tab</kbd> 交换角色</span>
+        </div>
+        <div id="gameHints" hidden>
+          <button id="pause"><kbd>Esc</kbd> 暂停</button><span><kbd>F1</kbd> 判定框</span
+          ><button id="again">
+            <svg><use href="#reset" /></svg>重新开始
+          </button>
+        </div>
+        <button id="help">
+          <svg><use href="#keyboard" /></svg>键位说明
+        </button>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

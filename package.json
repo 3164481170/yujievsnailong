@@ -1,0 +1,20 @@
+{
+  "name": "yujie-vs-naiwa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "offline": "npm run build && node scripts/offline.mjs",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types test/match.ts"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  },
+  "dependencies": {
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/ma-shan-zheng": "^5.3.2"
+  }
+}
