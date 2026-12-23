@@ -1,5 +1,4 @@
-import { stage, ui } from './assets'
-import { puppet } from './puppet'
+import { drawFrame, stage, ui } from './assets'
 import {
   Fighter,
   Match,
@@ -196,7 +195,7 @@ function portrait(hero: Hero, p: number) {
   img.height = out.height - 112
   const ctx = img.getContext('2d')!
   ctx.translate(img.width / 2, img.height - 4)
-  puppet(ctx, new Fighter(hero, 0))
+  drawFrame(ctx, new Fighter(hero, 0))
   const layer = out.getContext('2d')!
   layer.shadowColor = colors[p]
   layer.shadowBlur = 32
@@ -368,7 +367,7 @@ function fighter(f: Fighter, portrait = false) {
     c.ellipse(moves.ultimate.reach - 59, -204, 59, 103, -0.22, -1.45, 1.3)
     c.stroke()
   }
-  puppet(c, f)
+  drawFrame(c, f)
   c.restore()
 }
 function hud(g: Match) {

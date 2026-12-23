@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { frameFile, frameFiles } from '../src/frames.ts'
 import {
   Match,
   moves,
@@ -18,6 +20,76 @@ function duel(hero: Hero = 'yujie') {
   g.fighters[1].x = 665
   return g
 }
+
+test('正式帧清单不重不漏，均为 1280 × 960 RGBA PNG', () => {
+  assert.equal(new Set(frameFiles).size, 92)
+  assert.equal(frameFiles.filter((file) => file.includes('/yujie/')).length, 43)
+  assert.equal(frameFiles.filter((file) => file.includes('/naiwa/')).length, 49)
+  for (const file of frameFiles) {
+    const bytes = readFileSync(new URL('../public/assets/' + file, import.meta.url))
+    assert.equal(bytes.toString('hex', 0, 8), '89504e470d0a1a0a', file)
+    assert.equal(bytes.readUInt32BE(16), 1280, file)
+    assert.equal(bytes.readUInt32BE(20), 960, file)
+    assert.equal(bytes[25], 6, file)
+  }
+})
+
+test('普通攻击有效期对应伸拳或伸脚，换边只镜像不换图', () => {
+  const impact = {
+    light_punch: 'light_punch_03',
+    heavy_punch: 'light_punch_02',
+    light_kick: 'light_kick_01',
+    heavy_kick: 'heavy_kick_01',
+  }
+  for (const fighter of duel().fighters) {
+    for (const attack of Object.keys(impact) as (keyof typeof impact)[]) {
+      fighter.change(attack)
+      const move = moves[attack]
+      const name = fighter.hero === 'naiwa' ? impact[attack] : attack + '_02'
+      for (let frame = 0; frame < move.startup + move.active + move.recovery; frame++) {
+        fighter.frame = frame
+        const file = frameFile(fighter)
+        assert.ok(frameFiles.includes(file))
+        assert.equal(file.endsWith('/' + name + '.png'), !!fighter.hitbox)
+        fighter.face *= -1
+        assert.equal(frameFile(fighter), file)
+      }
+    }
+  }
+})
+
+test('大脚踹两段有效图和大笑六轮逐帧对齐，打断立即切换', () => {
+  const [yujie, naiwa] = duel().fighters
+  yujie.change('ultimate')
+  naiwa.change('ultimate')
+  for (const [frame, index] of [
+    [0, 1],
+    [11, 1],
+    [12, 2],
+    [19, 2],
+    [20, 3],
+    [27, 3],
+    [28, 4],
+  ]) {
+    yujie.frame = frame
+    assert.equal(frameFile(yujie), `fighters-v2/yujie/big_kick_0${index}.png`)
+  }
+  for (let frame = 0; frame < 144; frame++) {
+    naiwa.frame = frame
+    const name =
+      frame < 12
+        ? `start_0${1 + Math.floor(frame / 6)}`
+        : frame < 120
+          ? `loop_0${1 + Math.floor(((frame - 12) % 18) / 3)}`
+          : `end_0${frame < 132 ? 1 : 2}`
+    assert.equal(frameFile(naiwa), `fighters-v2/naiwa/laugh_${name}.png`)
+  }
+  naiwa.frame = 45
+  naiwa.stun = 6
+  naiwa.change('hit')
+  assert.equal(frameFile(naiwa), 'fighters-v2/naiwa/hit_01.png')
+})
+
 function advance(g: Match, n: number, p1: Partial<Input> = {}, p2: Partial<Input> = {}) {
   for (let j = 0; j < n; j++)
     g.step([

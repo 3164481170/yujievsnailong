@@ -31,7 +31,8 @@ Esc 或 P 暂停。暂停菜单可重开或返回选角。F1 开关判定框，�
 
 - `src/combat.ts` 管理角色状态、推挤、攻击判定、AI、连招、胜负和事件，独立于 DOM。每次 step 前进 1/60 秒。双方先采集接触再结算，支持同时命中。
 - `src/main.ts` 处理固定时间步、键盘映射、菜单、失焦和暂停。
-- `src/assets.ts` 加载擂台和 UI。`src/puppet.ts` 按新参考造型绘制关节占位动作，旧角色图不加载、不打包。
+- `src/assets.ts` 加载擂台、UI 和 `public/assets/fighters-v2/` 下的 92 张透明 PNG，限制并发解码并缓存半尺寸帧。旧角色图与关节占位不参与发布。
+- `src/frames.ts` 按战斗状态和模拟帧选图，选角、对战和必杀特写共用绘制入口。换边时围绕脚底锚点镜像。
 - `src/render.ts` 负责 Canvas、人物朝向、关键姿势动画、镜头、粒子、HUD 与演出。
 - `src/sound.ts` 在首次用户操作后解锁 Web Audio，管理每名角色的独立语音和合成音。
 - `src/path.ts` 和 `scripts/offline.mjs` 支持单文件离线分发。字体授权见 `public/licenses/`。

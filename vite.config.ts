@@ -9,7 +9,14 @@ export default defineConfig({
       name: 'game-assets',
       apply: 'build',
       writeBundle({ dir }) {
-        for (const folder of ['licenses', 'assets/audio', 'assets/stage', 'assets/ui']) {
+        const folders = [
+          'licenses',
+          'assets/audio',
+          'assets/stage',
+          'assets/ui',
+          'assets/fighters-v2',
+        ]
+        for (const folder of folders) {
           cpSync('public/' + folder, dir + '/' + folder, { recursive: true })
         }
       },
